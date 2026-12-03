@@ -72,10 +72,30 @@ export function internalErrorResponse(error: unknown): Response {
 }
 
 function logInternalError(error: unknown): void {
-  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
-  const redacted = [process.env.API_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY]
-    .filter((secret): secret is string => Boolean(secret))
-    .reduce((text, secret) => text.split(secret).join("[redacted]"), message);
+  if (error instanceof Error) {
+    console.error("API request failed:", {
+      message: redactSecrets(error.message),
+      stack: redactSecrets(error.stack),
+    });
+    return;
+  }
 
-  console.error("API request failed:", redacted);
+  const fields = error && typeof error === "object"
+    ? (error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown })
+    : { message: error };
+
+  console.error("API request failed:", {
+    message: redactSecrets(fields.message),
+    code: redactSecrets(fields.code),
+    details: redactSecrets(fields.details),
+    hint: redactSecrets(fields.hint),
+  });
+}
+
+function redactSecrets(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+
+  return [process.env.API_KEY, process.env.SUPABASE_SERVICE_ROLE_KEY]
+    .filter((secret): secret is string => Boolean(secret))
+    .reduce((text, secret) => text.split(secret).join("[redacted]"), value);
 }

@@ -352,6 +352,19 @@ describe("PATCH /api/leads/:id", () => {
 });
 
 describe("internal errors", () => {
+  it("logs Error instances with their message and stack", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const error = new Error("connection failed");
+    resultQueue.push({ data: null, error });
+    const response = await getLead(request(`http://localhost/api/leads/${id}`, "GET"), context(id));
+
+    expect(response.status).toBe(500);
+    expect(log).toHaveBeenCalledWith("API request failed:", {
+      message: "connection failed",
+      stack: error.stack,
+    });
+  });
+
   it("returns a generic 500 response and does not leak database messages", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     resultQueue.push({ data: null, error: { message: "database rejected test-api-key" } });
@@ -361,6 +374,12 @@ describe("internal errors", () => {
     expect(response.status).toBe(500);
     expect(body.error.code).toBe("internal_error");
     expect(JSON.stringify(body)).not.toContain("database rejected");
-    expect(log.mock.calls.flat().join(" ")).not.toContain("test-api-key");
+    expect(log).toHaveBeenCalledWith("API request failed:", {
+      message: "database rejected [redacted]",
+      code: undefined,
+      details: undefined,
+      hint: undefined,
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain("test-api-key");
   });
 });
